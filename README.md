@@ -37,6 +37,18 @@ npm i
 npm start
 ```
 
+## Skipping Attachments
+
+To migrate test cases without their attachments (screenshots, files), set the `SKIP_ATTACHMENTS` environment variable:
+
+```
+SKIP_ATTACHMENTS=1 npm start
+```
+
+Descriptions, steps, expected results and suite structure are still migrated. Links to attachments inside descriptions keep pointing to TestRail.
+
+If an attachment fails to download or upload, the script logs the error, continues with the remaining tests, and lists the affected tests at the end.
+
 ## Debugging
 
 To enable more verbose output you can add debug flags via `DEBUG=` environment variable:

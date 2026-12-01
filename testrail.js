@@ -14,6 +14,7 @@ let password;
 let projectId;
 
 const RUN_TIME = +new Date();
+const DOWNLOAD_TIMEOUT = 60 * 1000;
 
 export function getTestRailEndpoints() {
   return {
@@ -91,7 +92,8 @@ export async function downloadFile(url, filename = '') {
       method: 'GET',
       headers: {
         'Authorization': 'Basic ' + btoa(username + ":" + password),
-      },  
+      },
+      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT),
     });
     if (!response.ok) {
       throw new Error(`Failed to fetch file: ${response.status} ${response.statusText}`);
@@ -112,6 +114,6 @@ export async function downloadFile(url, filename = '') {
     logInput(`File ${url} downloaded and saved to ${tempFilePath}`);
     return tempFilePath;
   } catch (error) {
-    console.error('Error downloading file:', error);
+    console.error(`Error downloading file ${url}:`, error.message);
   }
 };

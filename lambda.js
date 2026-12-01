@@ -34,7 +34,9 @@ export const handler = async (event) => {
         );
 
         console.log('Starting migration...');
-        const result = await migrateTestCases();
+        const result = await migrateTestCases({
+            skipAttachments: event.SKIP_ATTACHMENTS ?? process.env.SKIP_ATTACHMENTS,
+        });
         console.log('Migration completed:', result);
         return {
             statusCode: 200,

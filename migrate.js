@@ -6,6 +6,11 @@ const logData = debug('testomatio:testrail:migrate');
 
 let suiteId = process.env.TESTRAIL_SUITE_ID || null; // set to null to migrate all suites
 
+function isTruthy(value) {
+  if (typeof value === 'string') return !['', '0', 'false', 'no'].includes(value.trim().toLowerCase());
+  return !!value;
+}
+
 const FIELD_TYPES = {
   1: 'String',
   2: 'Integer',
@@ -20,7 +25,10 @@ const FIELD_TYPES = {
   12: 'Multi-select', // NOT SUPPORTED
 }
 
-export default async function migrateTestCases() {
+export default async function migrateTestCases(options = {}) {
+  const skipAttachments = isTruthy(options.skipAttachments ?? process.env.SKIP_ATTACHMENTS);
+  if (skipAttachments) console.log('SKIP_ATTACHMENTS is set: attachments will not be migrated');
+
   // API endpoints
   const {
     getSuitesEndpoint,
@@ -418,21 +426,41 @@ export default async function migrateTestCases() {
         description = description.replaceAll(`index.php?/attachments/get/${attachmentId}`, url);
       }
 
-      const attachments = await fetchFromTestRail(`${getAttachmentsEndpoint}${testCase.id}`, 'attachments');
-      logData('attachments', attachments);
+      async function processAttachments() {
+        let attachments = [];
+        try {
+          attachments = await fetchFromTestRail(`${getAttachmentsEndpoint}${testCase.id}`, 'attachments');
+        } catch (error) {
+          console.error(`Could not fetch attachments for TestRail case ${testCase.id}:`, error.message);
+          testsWithFailedAttachments.add(test.attributes['to-url']);
+        }
+        logData('attachments', attachments);
 
-      // Process known attachments from API
-      for (const attachment of attachments) {
-        await processAttachment(attachment.id, attachment);
+        // Process known attachments from API
+        for (const attachment of attachments) {
+          await safelyProcessAttachment(attachment.id, attachment);
+        }
+
+        // Process additional attachments found in description
+        const otherAttachmentIds = Array.from(description.matchAll(/index\.php\?\/attachments\/get\/([\da-f-]+)/g)).map(m => m[1]);
+        if (otherAttachmentIds.length) logData('Extra attachments to upload:', otherAttachmentIds);
+
+        for (const attachmentId of otherAttachmentIds) {
+          await safelyProcessAttachment(attachmentId);
+        }
       }
 
-      // Process additional attachments found in description
-      const otherAttachmentIds = Array.from(description.matchAll(/index\.php\?\/attachments\/get\/([\da-f-]+)/g)).map(m => m[1]);
-      if (otherAttachmentIds.length) logData('Extra attachments to upload:', otherAttachmentIds);
-
-      for (const attachmentId of otherAttachmentIds) {
-        await processAttachment(attachmentId);
+      // a failed attachment must not stop migration of the test case
+      async function safelyProcessAttachment(attachmentId, attachmentData = null) {
+        try {
+          await processAttachment(attachmentId, attachmentData);
+        } catch (error) {
+          console.error(`Could not migrate attachment ${attachmentId} of TestRail case ${testCase.id}:`, error.message);
+          testsWithFailedAttachments.add(test.attributes['to-url']);
+        }
       }
+
+      if (!skipAttachments) await processAttachments();
 
       logData('description', description);
 
